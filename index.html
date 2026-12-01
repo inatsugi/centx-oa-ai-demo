@@ -6,6 +6,19 @@
   <meta name="theme-color" content="#faf9f4">
   <meta name="description" content="名古屋から半日のおでかけ、セントレアへの移動、研修や通学のきっぷをLINEで相談する体験デモ。">
   <title>名鉄沿線のおでかけ相談｜LINE公式アカウント AIモード 体験デモ</title>
+  <script>
+    // Printed QR codes open the current experience. Existing question links keep their routes.
+    if (window.top === window && !location.hash && location.pathname.endsWith('/')) {
+      const params = new URLSearchParams(location.search);
+      if (![...params.keys()].some(key => key !== 'scene')) {
+        const target = new URL('experience/', location.href);
+        if (['outing', 'airport', 'commute'].includes(params.get('scene'))) {
+          target.searchParams.set('scene', params.get('scene'));
+        }
+        location.replace(target.href);
+      }
+    }
+  </script>
   <link rel="stylesheet" href="styles.css?v=20261201">
   <link rel="stylesheet" href="live-cards.css?v=20261127b">
   <link rel="stylesheet" href="voice.css?v=20261127b">

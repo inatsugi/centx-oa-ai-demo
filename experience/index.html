@@ -3,71 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#e7eef3">
-  <meta name="description" content="名鉄沿線の休日のおでかけ、セントレアへの移動、通勤・通学のきっぷを、動画と会話で相談する体験デモ。">
-  <title>名鉄沿線のおでかけ相談｜LINE公式アカウント AIモード 体験デモ</title>
-  <link rel="stylesheet" href="experience.css">
-  <script src="../conversation.js?v=20261127b" defer></script>
-  <script src="experience.js" defer></script>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="名鉄沿線のおでかけを、声と写真で相談。行き先を選び、希望を伝えると、目の前の行程やきっぷが変わるAIモードの提案デモです。">
+  <title>名鉄沿線のおでかけ相談 ｜ AIモード体験</title>
+  <link rel="stylesheet" href="studio.css?v=studio1">
+  <script defer src="../conversation.js?v=20261127b"></script>
+  <script defer src="advisor.js?v=studio1"></script>
+  <script defer src="studio-voice.js?v=studio1"></script>
+  <script defer src="studio.js?v=studio1"></script>
 </head>
 <body>
-  <main class="stage">
-    <section class="device" aria-label="名鉄沿線のおでかけ相談の操作画面">
-      <div class="screen">
-        <section id="talk-view" class="view talk-view" aria-label="公式アカウントのトーク">
-          <header class="talk-head">
-            <div class="account-mark" aria-hidden="true" data-icon="train"></div>
-            <div class="account-name"><small>LINE公式アカウント・提案デモ</small><h1>名鉄沿線のおでかけ相談</h1></div>
-            <button class="icon-button" type="button" data-action="menu" aria-label="トークのメニュー" data-icon="more"></button>
-          </header>
-          <nav id="scene-tabs" class="scene-tabs" aria-label="相談のテーマ"></nav>
-          <div id="messages" class="messages"></div>
-          <form id="talk-form" class="talk-composer" autocomplete="off">
-            <label class="sr-only" for="talk-input">希望を文字で相談</label>
-            <input id="talk-input" name="message" type="text" maxlength="90" placeholder="希望を文字で相談" enterkeyhint="send" required>
-            <button class="send-button" aria-label="送信" type="submit" data-icon="send"></button>
-          </form>
-        </section>
-        <section id="film-view" class="view film-view" aria-label="動画から相談を選ぶ" hidden>
-          <div class="film-stage">
-            <img class="film-poster" id="film-poster" src="../assets/castle-town.webp" alt="">
-            <video id="film" playsinline muted preload="metadata" aria-label="行き先や交通手段のフォトムービー"></video>
-            <div class="film-shade"></div>
-            <div class="film-head">
-              <div class="segments" aria-hidden="true"><i></i><i></i><i></i></div>
-              <div class="film-heading"><button type="button" class="glass-button" data-action="talk" aria-label="トークに戻る" data-icon="back"></button><span id="film-name"></span><button id="film-play" type="button" class="glass-button" aria-label="動画を再生"></button></div>
-            </div>
-            <div class="film-caption"><small id="shot-place"></small><button id="shot-choice" class="hotspot" type="button"></button></div>
-            <button id="shot-next" type="button" class="next-shot" aria-label="次の場面を見る" data-icon="next"></button>
+<main class="stage" id="stage" data-scene="outing">
+  <div class="scenery" aria-hidden="true"><img id="scenery" src="../assets/castle.webp" alt=""></div>
+  <aside class="backstage" aria-label="相談するテーマを選ぶ">
+    <div class="identity"><i class="rail-mark" data-icon="rail"></i><div><strong>名鉄沿線のおでかけ相談</strong><small>LINE公式アカウント 体験デモ</small></div></div>
+    <div class="editorial">
+      <p id="poster-place" class="poster-place"><span data-icon="pin"></span><span>愛知県 犬山市</span></p>
+      <h1 id="poster-title">名古屋から、<br>半日の小旅行。</h1>
+      <p id="poster-detail">犬山・栄・長久手から、行きたい場所を探す。</p>
+    </div>
+    <div class="side-bottom"><nav class="scene-nav" id="side-nav" aria-label="体験するテーマ"></nav>
+      <div class="side-links"><button type="button" data-act="about">このデモについて</button><a href="../credits.html" target="_blank" rel="noopener">写真クレジット <span aria-hidden="true">↗</span></a></div>
+    </div>
+  </aside>
+  <div class="presentation">
+    <section id="device" class="device" aria-label="名鉄沿線のおでかけ相談の操作画面">
+      <section class="account" id="account" aria-label="公式アカウントのトーク" hidden>
+        <header class="account-head"><i class="rail-mark" data-icon="rail"></i><div><small>LINE公式アカウント・体験デモ</small><h2>名鉄沿線のおでかけ相談</h2></div><button class="round" type="button" data-act="about" aria-label="このデモについて"><span data-icon="info"></span></button></header>
+        <div class="account-stream" id="account-stream"></div>
+        <button type="button" data-act="open" class="account-open"><i data-icon="wave"></i>AIモードを開く<i data-icon="up"></i></button>
+      </section>
+      <section class="sheet" id="studio" aria-label="AIモード">
+        <header class="bar">
+          <button class="round switcher" id="switcher" type="button" data-act="scenes" aria-label="相談のテーマを選ぶ"><span data-icon="grid"></span></button>
+          <div class="bar-title"><i aria-hidden="true"></i><strong>AIモード</strong></div>
+          <div class="head-actions"><button id="sound" class="round" type="button" data-act="sound" aria-label="読み上げをオンにする" aria-pressed="false"></button><button id="exit" class="round" type="button" data-act="exit" aria-label="AIモードを閉じてトークに戻る"><i data-icon="x"></i></button></div>
+        </header>
+        <div class="scroll" id="scroll"><article id="workspace"></article></div>
+        <footer class="dock" id="dock">
+          <div class="playback" id="playback" hidden><div><span class="play-light"></span><span>相談例を再生中</span><span id="demo-count"></span></div><button type="button" data-act="stop-demo" id="demo-stop">自分で続ける<span data-icon="stop"></span></button></div>
+          <div class="transcript" id="transcript" aria-live="polite" hidden><span id="speaker"></span><p id="caption"></p><button id="caption-expand" type="button" data-act="full-caption" aria-label="字幕の全文を読む" hidden>全文</button></div>
+          <form id="type-form" class="type-form" hidden><label class="sr-only" for="request">相談したいこと</label><input type="text" id="request" name="message" autocomplete="off" maxlength="240" enterkeyhint="send" placeholder="希望や変えたい条件を入力"><button type="submit" aria-label="希望を送信"><i data-icon="send"></i></button><button type="button" data-act="close-input" aria-label="文字入力を閉じる"><i data-icon="x"></i></button></form>
+          <div class="voice-controls">
+            <button id="keyboard" type="button" class="side-control" data-act="type"><i data-icon="keyboard"></i><small>文字で入力</small></button>
+            <button id="voice" type="button" class="voice-button" data-act="voice" aria-label="声で相談する"><span class="orb"><span class="orb-core"><i class="voice-wave" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></i></span></span><small id="voice-state">声で相談</small></button>
+            <button id="notes" class="side-control" type="button" data-act="saved"><i data-icon="bookmark"></i><small>保存した相談</small></button>
           </div>
-          <div class="film-picks"><h2 id="pick-heading"></h2><div id="pick-list"></div></div>
-        </section>
-        <section id="ai-view" class="view ai-view" aria-label="AIモードで相談" hidden>
-          <header class="ai-head">
-            <button type="button" class="icon-button" data-action="talk" aria-label="トークに戻る" data-icon="back"></button>
-            <div><small>AIモード</small><h2 id="ai-title">沿線のおでかけ相談</h2></div>
-            <button id="save-plan" type="button" class="save-plan">トークに残す</button>
-          </header>
-          <div id="frame-slot"><p id="frame-status" role="status">相談を開いています…</p></div>
-        </section>
-      </div>
+        </footer>
+      </section>
+      <div id="overlay" class="overlay" hidden></div>
     </section>
-    <aside class="guide" aria-label="操作ガイド">
-      <div class="guide-meta"><i aria-hidden="true"></i>LINE公式アカウント AIモード</div>
-      <h2>名鉄沿線の<br>おでかけ相談</h2>
-      <p class="guide-intro">行き先や乗り方を選んだあとも、希望を書き足すと、相談中の行程やきっぷを変更できます。</p>
-      <ol id="guide-steps" class="guide-steps"></ol>
-      <div class="guide-controls">
-        <button type="button" data-action="reset"><span data-icon="reset"></span>はじめから</button>
-        <button type="button" data-action="about"><span data-icon="info"></span>デモについて</button>
-      </div>
-    </aside>
-  </main>
-  <dialog id="sheet" aria-labelledby="sheet-title">
-    <div class="sheet-head"><h2 id="sheet-title"></h2><button type="button" class="icon-button" data-action="close" aria-label="閉じる" data-icon="close"></button></div>
-    <div id="sheet-body"></div>
-  </dialog>
-  <div class="sr-only" role="status" id="status"></div>
-  <noscript>このデモを利用するにはJavaScriptを有効にしてください。</noscript>
+  </div>
+</main>
+<div id="live" class="sr-only" role="status" aria-live="polite"></div>
+<noscript>このデモを利用するには、ブラウザのJavaScriptを有効にしてください。</noscript>
 </body>
 </html>
