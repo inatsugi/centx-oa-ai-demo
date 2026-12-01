@@ -205,7 +205,7 @@
     const coverTitle=esc(view.title).split('、').map((part,i,arr)=>'<span>'+part+(i<arr.length-1?'、':'')+'</span>').join('');
     return '<div class="reveal"><div class="cover">'+picture(heroFor(origin),meta.label)+'<div class="cover-copy"><small>'+icon('rail')+'名鉄沿線のおでかけ相談</small><strong>'+coverTitle+'</strong></div></div>'+
       '<button class="showcase" id="demo-play" data-act="demo" type="button"><i class="play">'+icon('play')+'</i><span><strong>'+(soundPreference===false?'字幕で相談例を再生':'音声付きで相談例を再生')+'</strong><small>'+esc(meta.example)+'</small></span>'+icon('right')+'</button>'+
-      '<div class="film-shortcut"><a href="films/'+origin+'.mp4?v=20261201b" target="_blank" rel="noopener">'+icon('play')+'操作例を動画で見る</a></div><div class="welcome-head"><h2>どんなご相談ですか？</h2></div><div class="topic-list">'+Object.keys(themes).map(themeRow).join('')+'</div></div>';
+      '<div class="film-shortcut"><a href="films/'+origin+'.mp4?v=20261201c" target="_blank" rel="noopener">'+icon('play')+'操作例を動画で見る</a></div><div class="welcome-head"><h2>どんなご相談ですか？</h2></div><div class="topic-list">'+Object.keys(themes).map(themeRow).join('')+'</div></div>';
   }
   function facts(view) {
     return view.facts?.length?'<div class="facts">'+view.facts.map(f=>'<span class="fact"><span>'+esc(f.label)+'</span><strong>'+esc(f.value)+'</strong></span>').join('')+'</div>':'';
