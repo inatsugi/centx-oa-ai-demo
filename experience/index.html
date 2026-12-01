@@ -6,21 +6,21 @@
   <meta name="theme-color" content="#ffffff">
   <meta name="description" content="名鉄沿線のおでかけを、声と写真で相談。行き先を選び、希望を伝えると、目の前の行程やきっぷが変わるAIモードの提案デモです。">
   <title>名鉄沿線のおでかけ相談 ｜ AIモード体験</title>
-  <link rel="stylesheet" href="studio.css?v=studio1">
+  <link rel="stylesheet" href="studio.css?v=20261201b">
   <script defer src="../conversation.js?v=20261127b"></script>
-  <script defer src="advisor.js?v=studio1"></script>
-  <script defer src="studio-voice.js?v=studio1"></script>
-  <script defer src="studio.js?v=studio1"></script>
+  <script defer src="advisor.js?v=20261201b"></script>
+  <script defer src="studio-voice.js?v=20261201b"></script>
+  <script defer src="studio.js?v=20261201b"></script>
 </head>
 <body>
-<main class="stage" id="stage" data-scene="outing">
-  <div class="scenery" aria-hidden="true"><img id="scenery" src="../assets/castle.webp" alt=""></div>
+<main class="stage" id="stage">
+  <div class="scenery" aria-hidden="true"><img id="scenery" alt="" hidden></div>
   <aside class="backstage" aria-label="相談するテーマを選ぶ">
     <div class="identity"><i class="rail-mark" data-icon="rail"></i><div><strong>名鉄沿線のおでかけ相談</strong><small>LINE公式アカウント 体験デモ</small></div></div>
-    <div class="editorial">
-      <p id="poster-place" class="poster-place"><span data-icon="pin"></span><span>愛知県 犬山市</span></p>
-      <h1 id="poster-title">名古屋から、<br>半日の小旅行。</h1>
-      <p id="poster-detail">犬山・栄・長久手から、行きたい場所を探す。</p>
+    <div class="editorial" id="editorial" hidden>
+      <p id="poster-place" class="poster-place"><span data-icon="pin"></span><span></span></p>
+      <h1 id="poster-title"></h1>
+      <p id="poster-detail"></p>
     </div>
     <div class="side-bottom"><nav class="scene-nav" id="side-nav" aria-label="体験するテーマ"></nav>
       <div class="side-links"><button type="button" data-act="about">このデモについて</button><a href="../credits.html" target="_blank" rel="noopener">写真クレジット <span aria-hidden="true">↗</span></a></div>

@@ -43,24 +43,25 @@ window.CentxAdvisor = (() => {
   };
   const samples = {
     outing:[
-      ['say','名古屋から半日、どこかに出かけたい'],
-      ['choose','犬山の城下町に行ってみたい','inuyama'],
-      ['say','先にお城に入って、帰りにお茶したい'],
-      ['say','名鉄名古屋から往復。使えるきっぷは？'],
-      ['say','母と一緒です。階段は上れません']
+      ['say','今日の午後、名古屋からどこか行けるかな。'],
+      ['choose','犬山、いいな。城下町でお昼にしようかな。','inuyama'],
+      ['say','先にお城に入って、帰りにお茶したい。'],
+      ['say','名鉄名古屋から往復なんだけど、まとめて買える？'],
+      ['say','城下町のクーポンも付くの？ それなら買いたい。']
     ],
     airport:[
-      ['say','明日セントレアへ行くので、行き方を比べたい'],
-      ['choose','荷物が多いので、栄から直通バスで','bus'],
-      ['say','座席を予約しておきたい'],
-      ['choose','名鉄名古屋から、指定席のある電車にします','reserved'],
-      ['say','今日の午後は犬山の城下町で昼食にしたい']
+      ['say','明日、栄のホテルからセントレアに行きたいんだけど。'],
+      ['say','座席は取っておきたいな。'],
+      ['choose','じゃあ、名鉄名古屋から指定席で。','reserved'],
+      ['say','今日の午後は犬山でお昼にしたいな。'],
+      ['say','じゃあ先に、明日の空港の乗車券を買っておこう。']
     ],
     commute:[
-      ['say','名鉄一宮から名鉄名古屋へ、研修に通うきっぷを比べたい'],
-      ['choose','研修の予定は、まず3往復です','trips3'],
-      ['say','あと1往復増えるかも'],
-      ['say','最後の1回は有効期限のあとなら？']
+      ['say','今月、一宮から名古屋に研修で通うんだけど。'],
+      ['choose','今のところ3往復かな。','trips3'],
+      ['say','あ、もう1日増えた。全部で4往復だ。'],
+      ['say','余った2枚って、いつまで使えるの？'],
+      ['say','うん、全部今月。じゃあセットで買おうかな。']
     ]
   };
   function examples(scene) {
@@ -112,16 +113,18 @@ window.CentxAdvisor = (() => {
   function airportCarry(state) {
     const [,key] = state.route.split('/');
     const label=state.context.flightDay ? state.context.flightDay+'の空港' : '空港への移動';
-    if (key==='sakae') return {label,value:'伏見・栄 → セントレア',detail:'直通バス　2,000円。乗車後、降車までに購入。'};
+    const routeInfo={route:state.route,context:{...state.context}};
+    if (key==='sakae') return {label,value:'伏見・栄 → セントレア',detail:'直通バス　2,000円。乗車後、降車までに購入。',...routeInfo};
     if (!Object.hasOwn(trainInfo,key)) return state.carry;
     const info = trainInfo[key], reserved = state.context.seatClass==='reserved' || state.route.endsWith('/seat');
-    return {label,value:info.name+' → 中部国際空港',detail:(reserved?'特別車・指定席　':'一般車　')+money(info.fare+(reserved?450:0))};
+    return {label,value:info.name+' → 中部国際空港',detail:(reserved?'特別車・指定席　':'一般車　')+money(info.fare+(reserved?450:0)),...routeInfo};
   }
   function transition(previous,route,context={},speech='',change='') {
     const scene = route.split('/')[0];
     const carry = previous.scene==='airport' && scene==='outing' ? airportCarry(previous) : scene==='outing'?previous.carry:null;
     if(scene==='airport' && previous.scene==='airport' && previous.context.flightDay && !context.flightDay) context={...context,flightDay:previous.context.flightDay};
-    return {scene,route,context,started:true,speech,change,carry};
+    return {scene,route,context,started:true,speech,change,carry,
+      ...(scene==='airport' && previous.dayPlan?{dayPlan:previous.dayPlan}:{})};
   }
   function optionResult(state,id) {
     if (id==='inuyama') return transition(state,'outing/inuyama-plan',dayContext(state.context), '犬山なら、城下町でお昼を食べて、午後は天守の周辺を散策できます。順番も変えられます。','犬山を行き先に選択');
@@ -150,6 +153,51 @@ window.CentxAdvisor = (() => {
   function clarification(state,speech) {
     return {...state,started:true,unanswered:speech,speech,change:''};
   }
+  function savedAirport(state) {
+    const carry = state.carry;
+    if (!carry) return null;
+    if (carry.route) return transition(state,carry.route,carry.context);
+    // Previously saved consultations stored the selected station and class as display text.
+    const station=Object.entries(trainInfo).find(([,info])=>carry.value?.startsWith(info.name));
+    if (station) {
+      const reserved=carry.detail?.includes('指定席');
+      return transition(state,'airport/'+station[0]+(reserved?'/seat':''),{lastOrigin:station[0],seatClass:reserved?'reserved':'general'});
+    }
+    return carry.value?.startsWith('伏見・栄')?transition(state,'airport/sakae'):null;
+  }
+  const buyWords=/購入(?:したい|します|に進|する|方法|ページ|したらいい)|買(?:いたい|います|うことに|ってお|おう|い方|える場所|うには)|この(?:きっぷ|切符|チケット)(?:でお願い|にする)/;
+  const newConditions=/階段|天守に(?:は)?入ら|帰りは別|片道だけ|[0-9一二三四五六七八九]+(?:人|名|往復)|小学生|中学生|子ども|子供|こども|手帳|期限(?:の)?(?:あと|後|外)|買わない|買いたくない|買えない|購入しな|買う前に|買って(?:しまった|しまい|あります|ある)|一般車に|指定席に|金山から|一宮から|栄から|から往復|車で/;
+  function consultTicket(state,text) {
+    if(!state.started) return null;
+    if(state.dayPlan && /(?:今日|犬山).*(?:行程|予定).*(?:戻|見|確認)/.test(text))
+      return {...state.dayPlan,carry:airportCarry(state),ticketFocus:null,unanswered:'',change:''};
+    if(state.ticketFocus && /(?:元の|今日の|犬山の|研修の)?(?:行程|予定|比較)(?:に戻|を見る|を見せ)|(?:戻る|戻って|もどる)/.test(text))
+      return {...state,ticketFocus:null,unanswered:'',change:''};
+    if(state.route.startsWith('commute/work/') && /いつまで|有効期限は|有効期間は|何日間/.test(text) && !newConditions.test(text)) {
+      return {...state,ticketFocus:null,unanswered:'',fareQuestion:true,change:'セット券の有効期間を確認'};
+    }
+    if(!buyWords.test(text) || newConditions.test(text)) return null;
+    const carrying=state.scene==='outing' && Boolean(state.carry) && /空港|セントレア/.test(text);
+    const target=carrying?savedAirport(state):{...state,ticketFocus:null};
+    if(!target) return null;
+    if((target.scene!=='commute' && /研修|通学|定期|10枚セット/.test(text)) ||
+       (target.scene!=='airport' && /空港|セントレア|特別車|指定席/.test(text)) ||
+       (target.scene!=='outing' && /犬山|入城|城下町|公園|展望/.test(text))) return null;
+    const offer=view({...target,ticketFocus:null,unanswered:''}).ticket;
+    if(target.scene==='airport' && /特別車両券|ミューチケット|指定席/.test(text) && !/乗車券/.test(text)) {
+      if(!target.route.endsWith('/seat')) return null;
+      return clarification(target,'指定席は「公式で特別車の列車・座席を確認」から選べます。空港までの乗車券とは別に購入します。');
+    }
+    if(target.scene==='airport' && /バス/.test(text) && !offer?.deferred) return null;
+    if(!offer) {
+      if(state.route.startsWith('commute/work/') && view(state).fare?.winner==='ordinary')
+        return clarification(state,'いまの予定なら、毎回普通運賃で乗る方が安くなります。日程が増えたらもう一度比べられます。');
+      if(state.route==='outing/inuyama-plan' && state.context.inuyamaPlan?.preventTowerStairs)
+        return clarification(state,'天守に入らない今回の行程には、入城券付きのきっぷを含めていません。城下町での昼食やお茶は予定に残せます。');
+      return null;
+    }
+    return {...state,ticketFocus:carrying?'airport':'current',unanswered:'',change:''};
+  }
   function apply(state,action) {
     if(!state || !Object.hasOwn(greetings,state.scene)) state=create();
     if(!action) return state;
@@ -160,6 +208,14 @@ window.CentxAdvisor = (() => {
     if(action.type!=='say' || typeof action.text!=='string')return state;
     const text=action.text.trim().normalize('NFKC').slice(0,200);
     if(!text)return state;
+    const purchase=consultTicket(state,text);
+    if(purchase)return purchase;
+    if(state.ticketFocus) {
+      const revisitAirport=state.ticketFocus==='airport' && !/犬山|城下町|今日の行程/.test(text);
+      const back=revisitAirport?savedAirport(state):state;
+      if(revisitAirport && back) back.dayPlan={...state,carry:null,ticketFocus:null};
+      state={...(back || state),ticketFocus:null,unanswered:''};
+    }
 
     const excluded=Object.entries(deniedPlaces).filter(([,pattern])=>pattern.test(text)).map(([key])=>key);
     if(excluded.length && !/空港|研修|通学/.test(text)) {
@@ -173,6 +229,14 @@ window.CentxAdvisor = (() => {
     }
     let {route,context,reply,change}=result;
     if(route==='home/confirm')return clarification(state,reply);
+    // A new departure station does not change a seat preference the traveller already chose.
+    if(/^airport\/(?:nagoya|kanayama)(?:\/seat)?$/.test(route) && state.scene==='airport'){
+      const [,station]=route.split('/');
+      const keepSeat=state.context.seatClass==='reserved' &&
+        !/一般車|普通車|自由席|指定(?:席)?(?:は|を|が)?(?:しな|なし|不要|いらな|要らな|やめ)|予約(?:は|を)?(?:不要|やめ|しな)|指定席以外/.test(text);
+      if(keepSeat){route='airport/'+station+'/seat';context={...context,seatClass:'reserved'};reply='';}
+      if(state.context.busOrigin==='sakae') context={...context,busOrigin:'sakae'};
+    }
     // The shared resolver can echo its remembered party even when the new words supplied no new detail.
     // Keep the actual itinerary until a change to the party or destination is recognized.
     if (route==='outing/with-company' && state.context.company && context.company) {
@@ -262,10 +326,10 @@ window.CentxAdvisor = (() => {
     if(state.speech && !offer && !restricted) speech=state.speech;
     return {stage:'plan',kind:'itinerary',title:restricted?'城下町で過ごす午後':entered && order[0]==='castle'?'犬山城から始める午後':'犬山の半日プラン',
       speech,subtitle:'午後の行程・時刻は目安',hero:order[0]==='castle'?photos.castle:photos.town,facts,rows,
-      ticket:offer?ticket('S20260200004','犬山城下町きっぷ（CentX版）',1840,'名鉄名古屋発の大人1人。往復乗車券と犬山城入場券引換を含みます。中学生以下の設定はありません。1回の購入は1枚。設定は2027年2月28日まで、除外日があります。'):null,
+      ticket:offer?ticket('S20260200004','犬山城下町きっぷ（CentX版）',1840,'名鉄名古屋～犬山の往復、犬山城入場券引換券、城下町クーポン、有楽苑入苑割引。中学生以下の設定はありません。'):null,
       links:[restricted?link('犬山城の階段・設備を確認',urls.access):link('犬山の観光案内',urls.town)],
       suggestions:restricted?['城下町でお茶もしたい','別の行き先を比べたい']:
-        offer?['母と一緒です。階段は上れません','天守には入らず、城下町だけにしたい']:
+        offer?['このきっぷを買いたい','母と一緒です。階段は上れません','天守には入らず、城下町だけにしたい']:
         entered?['名鉄名古屋から往復。使えるきっぷは？','城下町を先に歩きたい']:
         ['先にお城に入って、帰りにお茶したい','名鉄名古屋から往復して、お城に入りたい'],
       summary:rows.map(r=>r.label+' '+r.value).join(' → ')+(offer?'／犬山城下町きっぷ '+money(1840):'')};
@@ -312,7 +376,7 @@ window.CentxAdvisor = (() => {
       speech:'伏見・栄から、セントレアへ乗り換えなしです。空港バスは先着順です。乗車後、降車までにチケットを購入してください。',
       facts:[fact('乗り換え','なし'),fact('大人片道','2,000円')],
       rows:[row('乗車','伏見・栄の停留所','予約不可・満席時は乗車できません'),row('乗車後','セントレアへ','降車までに乗車券を購入')],
-      ticket:ticket('T20261000003','伏見・栄―中部国際空港 片道券',2000,'チケットはバスに乗車してから、降車までに購入します。座席の予約はできません。'),
+      ticket:{...ticket('T20261000003','伏見・栄―中部国際空港 片道券',2000,'チケットはバスに乗車してから、降車までに購入します。座席の予約はできません。'),deferred:true},
       links:[link('空港バスの時刻と乗り場',urls.bus)],
       suggestions:['座席を予約しておきたい','今日の午後は犬山で昼食にしたい'],
       summary:'伏見・栄から空港バスでセントレアへ。大人片道2,000円。乗車後、降車までに購入。'};
@@ -324,10 +388,10 @@ window.CentxAdvisor = (() => {
     if(reserved)rows.push(row('特別車両券',money(450),'乗る列車と指定席を選択'));
     return {stage:'plan',kind:'journey',title:info.name+'から、'+(reserved?'指定席で空港へ':'電車で空港へ'),
       hero:reserved?photos.seat:photos.rail,speech:reserved?info.name+'から乗車券'+money(info.fare)+'と特別車両券450円で、合計'+money(total)+'です。':'一般車なら、'+info.name+'から中部国際空港駅まで大人片道'+money(info.fare)+'です。',
-      facts,rows,ticket:ticket(info.product,info.name+'―中部国際空港 片道QRきっぷ',info.fare,
-        '指定の対応改札で利用します。'+(reserved?'この商品は乗車券のみ。指定席の特別車両券450円は別に購入します。':'特別車を利用する場合は別途、特別車両券が必要です。')+(state.context.busOrigin==='sakae'?'栄・伏見から名鉄名古屋駅までの移動費は別途です。':'')),
+      facts,rows,ticket:ticket(info.product,info.name+'～中部国際空港 片道QRきっぷ',info.fare,
+        '指定の対応改札で利用します。'+(reserved?'この商品は乗車券のみ。指定席の特別車両券450円は別に購入します。':'特別車を利用する場合は別途、特別車両券が必要です。')+(state.context.busOrigin==='sakae'?'栄・伏見から'+info.name+'駅までの移動費は別途です。':'')),
       links:reserved?[link('公式で特別車の列車・座席を確認',urls.seat),link('鉄道の空港アクセス',urls.airRail)]:[link('鉄道の空港アクセス',urls.airRail)],
-      suggestions:[reserved?'やっぱり一般車にする':'座席を指定したい','今日の午後は犬山の城下町で昼食にしたい'],
+      suggestions:['空港までの乗車券を買いたい',reserved?'やっぱり一般車にする':'座席を指定したい','今日の午後は犬山の城下町で昼食にしたい'],
       summary:info.name+' → 中部国際空港　'+(reserved?'指定席・合計':'一般車・')+money(total)};
   }
   function amountView(state,count) {
@@ -343,9 +407,9 @@ window.CentxAdvisor = (() => {
       subtitle:'名鉄一宮 ⇄ 名鉄名古屋・大人1人・定期券なし',
       facts:[fact('通う予定',count+'往復'),fact('期限内',inside+'往復'),fact('期限後',late+'往復')],
       rows:[row('毎回、普通運賃',money(standard),standardNote),row(late?'10枚セット＋期限後の運賃':'片道10枚セット',money(bundle),bundleNote)],
-      ticket:buy?ticket('S20260300015','名鉄一宮発 片道きっぷ10枚セット',2800,'同じ対象区間を利用する場合。セットの有効期間は約60日です。正確な期限は券面で確認してください。使い始めたセットの残券は払い戻せません。'):null,
+      ticket:buy?ticket('S20260300015','名古屋・金山 特別きっぷ（名鉄一宮駅発）',2800,'名鉄一宮⇄名鉄名古屋・金山の片道QR乗車券10枚。購入から60日目まで。使い始めたセットの残券は払い戻せません。'):null,
       links:[link('名鉄の回数券型きっぷの案内',urls.commuter)],
-      suggestions:late?['最後の1回も期限内なら？','通学定期について知りたい']:count<5?['あと1往復増えるかも','最後の1回は有効期限のあとなら？']:['最後の1回は有効期限のあとなら？','4往復に変更'],
+      suggestions:late?['最後の1回も期限内なら？','通学定期について知りたい']:buy?['このセットを買いたい','余ったきっぷはいつまで使える？','最後の1回は有効期限のあとなら？']:['あと1往復増えるかも','最後の1回は有効期限のあとなら？'],
       summary:count+'往復・期限内'+inside+'往復。普通運賃 '+money(standard)+' ／ '+(late?'セット＋期限後 ':'10枚セット ')+money(bundle),
       fare:{count,inside,late,ordinary:standard,bundle,winner:buy?'bundle':'ordinary',used:inside*2,remaining:10-inside*2}};
   }
@@ -376,6 +440,32 @@ window.CentxAdvisor = (() => {
     return {...initial,title:state.scene==='outing'?'おでかけの条件を確認':state.scene==='airport'?'出発地と乗り方を確認':'通う条件を確認',speech:state.speech || initial.speech,
       facts:c.company?.avoidStairs?[fact('希望','階段を避ける')]:[]};
   }
+  function purchaseView(base,returnTo) {
+    const product=base.ticket;
+    const code=product.url.split('/').pop();
+    let rows=[],speech=product.condition;
+    if (code==='S20260200004') {
+      rows=[row('区間','名鉄名古屋 ⇄ 犬山','名鉄電車の往復QR乗車券'),
+        row('犬山で','犬山城入場券引換券','対象3店舗を選べる城下町クーポンと有楽苑の入苑割引も付きます。')];
+      speech='往復と入城をまとめたきっぷです。城下町クーポンは、指定のお店から3店舗選べます。';
+    } else if (Object.values(trainInfo).some(info=>info.product===code)) {
+      const origin=base.facts.find(item=>item.label==='出発')?.value || '名鉄名古屋';
+      const reserved=base.facts.some(item=>item.value==='特別車・指定席');
+      rows=[row('区間',origin+' → 中部国際空港','対応改札にQRをかざして利用します。')];
+      if(reserved) rows.push(row('指定席','特別車両券は別途450円','列車を選んで別に購入します。'));
+      speech='こちらが空港までの片道QRきっぷです。'+(reserved?'指定席の特別車両券は別にお求めください。':'公式の商品ページで枚数を選べます。');
+    } else if (code==='S20260300015') {
+      rows=[row('区間','名鉄一宮 ⇄ 名鉄名古屋・金山','どちらの駅からも使える片道QR乗車券10枚'),
+        row('この予定なら',base.fare.inside+'往復で'+base.fare.used+'枚使用','購入から60日目まで。使い始めたセットの残券は払い戻せません。')];
+      speech='名鉄一宮発の「名古屋・金山 特別きっぷ」です。片道10枚で2,800円です。';
+    } else if(product.deferred) {
+      rows=[row('買うタイミング','乗車してから、降車まで','予約不可・先着順。乗車前には購入しません。')];
+      speech='空港バスは乗れてから、降りるまでに購入します。こちらで乗車後の買い方を確認できます。';
+    }
+    return {scene:base.scene,stage:'plan',kind:'purchase',title:product.name,subtitle:'',
+      ticket:product,speech,rows,facts:[],links:base.links?.filter(item=>item.url===urls.seat) || [],
+      suggestions:[returnTo],summary:product.name+'　'+product.price+'。'+(rows[0]?.value||product.condition)};
+  }
   function view(state) {
     if(!state || !Object.hasOwn(greetings,state.scene))state=create();
     const [scene,key,detail]=state.route.split('/');
@@ -396,8 +486,22 @@ window.CentxAdvisor = (() => {
     }else if(key==='school') data=detail?schoolPlan(state,detail):schoolGallery();
     else if(key==='work' && /^[1-5]$/.test(detail || '')) data=amountView(state,Number(detail));
     else data=workGallery();
+    if(state.fareQuestion && data.fare){
+      const expiry='購入から60日目までです。最後の往復も、その日までに乗れそうですか？';
+      data={...data,speech:expiry,facts:[...data.facts,fact('利用期限','購入から60日目まで')],
+        suggestions:['全部今月。セットで買おうかな','最後の1回は有効期限のあとなら？']};
+    }
     if(state.carry && scene==='outing') {
-      data={...data,rows:[...(data.rows || []),{...state.carry}],summary:(data.summary || data.title)+' ／ '+state.carry.label+' '+state.carry.value+' '+state.carry.detail};
+      const {label,value,detail:tripDetail}=state.carry;
+      data={...data,rows:[...(data.rows || []),row(label,value,tripDetail)],suggestions:[...(data.suggestions||[]),'空港のきっぷを買いたい'],
+        summary:(data.summary || data.title)+' ／ '+label+' '+value+' '+tripDetail};
+    }
+    if(state.dayPlan && scene==='airport')
+      data={...data,suggestions:[...(data.suggestions||[]),'今日の犬山の行程に戻る']};
+    if(state.ticketFocus){
+      const target=state.ticketFocus==='airport'?savedAirport(state):null;
+      const base=target?view(target):{...data,scene};
+      if(base.ticket) return purchaseView(base,state.ticketFocus==='airport'?'今日の犬山の行程に戻る':base.kind==='fare'?'運賃の比較に戻る':'予定に戻る');
     }
     const speech=state.unanswered || (key==='confirm' || state.context.excluded?.length ?state.speech:'') || data.speech;
     return {scene,rows:[],facts:[],legacyRoute:state.route,...data,speech,changed:state.change,summary:data.summary || data.title};

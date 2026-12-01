@@ -61,7 +61,6 @@
   let sampleIndex=0;
   let sampleScene=origin;
   let latest={speaker:'',text:''};
-  let pending=false;
   let previousFocus=null;
   const focus = element => element?.focus({preventScroll:true});
   const replaceGiven = (name,detail) => document.dispatchEvent(new CustomEvent('studio:'+name,{detail}));
@@ -79,6 +78,10 @@
   function restore(snapshot) {
     if(snapshot?.token!==token || !validTheme(snapshot.origin) || !validTheme(snapshot.state?.scene))return false;
     ({origin,state,shell,savedId,overlay,latest}=snapshot);
+    if(overlay?.automatic)overlay=null;
+    if(overlay?.kind==='preview' && /^trips[1-5]$/.test(overlay.id)){
+      state=advisor.apply(state,{type:'choose',id:overlay.id});overlay=null;
+    }
     return true;
   }
   function status(kind) {
@@ -102,7 +105,7 @@
   }
   const delay=ms=>new Promise(resolve=>window.setTimeout(resolve,ms));
   function cancelTasks() {
-    epoch+=1;playing=false;pending=false;
+    epoch+=1;playing=false;
     voice?.stop();
     $('#playback').hidden=true;
     status('idle');
@@ -140,22 +143,69 @@
   function themeRow(k) {
     const item=themes[k];return '<button class="topic" type="button" data-topic="'+k+'">'+icon(item.mark)+'<span>'+esc(item.title)+'</span>'+icon('right')+'</button>';
   }
+  // Decode offscreen and display only the requested photo. A delayed request can
+  // never overwrite a newer theme, even on a cold link or a rapid theme switch.
+  const decodedPhotos=new Map();
+  function decodePhoto(src) {
+    if(!src)return Promise.resolve(null);
+    if(!decodedPhotos.has(src)){
+      const image=new Image();
+      image.decoding='async';
+      const ready=new Promise(resolve=>{
+        image.onload=async()=>{
+          try { if(image.decode)await image.decode(); } catch {}
+          resolve(image.naturalWidth?image:null);
+        };
+        image.onerror=()=>{decodedPhotos.delete(src);resolve(null);};
+      });
+      decodedPhotos.set(src,ready);
+      image.src=src;
+    }
+    return decodedPhotos.get(src);
+  }
+  function picture(src,alt) {
+    return '<img data-photo="'+esc(src)+'" alt="'+esc(alt)+'">';
+  }
+  function showPhotos(container) {
+    container.querySelectorAll('img[data-photo]:not([data-loading])').forEach(node=>{
+      const src=node.dataset.photo;
+      node.dataset.loading='true';
+      decodePhoto(src).then(async image=>{
+        if(!node.isConnected || node.dataset.photo!==src)return;
+        if(!image){delete node.dataset.loading;return;}
+        node.src=image.src;
+        try { if(node.decode)await node.decode(); } catch {}
+        if(node.isConnected && node.naturalWidth && node.dataset.photo===src)node.dataset.ready='true';
+      });
+    });
+  }
+  let requestedBackdrop='';
   function paintBackdrop() {
-    const theme=themes[origin];
-    const backdrop=$('#scenery');
-    if(backdrop.dataset.theme!==origin){backdrop.dataset.theme=origin;backdrop.src=heroFor(origin);backdrop.onerror=()=>{backdrop.onerror=null;backdrop.src=theme.fallback;};}
     $('#stage').dataset.scene=origin;
-    $('#poster-title').innerHTML=theme.poster.map(esc).join('<br>');
-    $('#poster-place').innerHTML=icon('pin')+'<span>'+esc(theme.location)+'</span>';
-    $('#poster-detail').textContent=theme.detail;
-    $('#side-nav').innerHTML=Object.entries(themes).map(([k,item])=>'<button type="button" data-theme="'+k+'" aria-pressed="'+(origin===k)+'">'+icon(item.mark)+esc(item.title)+'</button>').join('');
+    if(requestedBackdrop===origin)return;
+    const next=origin,theme=themes[next];
+    requestedBackdrop=next;
+    $('#side-nav').innerHTML=Object.entries(themes).map(([k,item])=>'<button type="button" data-theme="'+k+'" aria-pressed="'+(next===k)+'">'+icon(item.mark)+esc(item.title)+'</button>').join('');
+    const finish=image=>{
+      if(requestedBackdrop!==next)return;
+      const backdrop=$('#scenery');
+      if(image){
+        image.id='scenery';image.alt='';image.hidden=false;image.dataset.theme=next;
+        if(image!==backdrop)backdrop.replaceWith(image);
+      }else {backdrop.hidden=true;backdrop.removeAttribute('src');}
+      $('#poster-title').innerHTML=theme.poster.map(esc).join('<br>');
+      $('#poster-place').innerHTML=icon('pin')+'<span>'+esc(theme.location)+'</span>';
+      $('#poster-detail').textContent=theme.detail;
+      $('#editorial').hidden=false;
+    };
+    decodePhoto(heroFor(next)).then(finish);
   }
   function home(view) {
     const meta=themes[origin];
     const coverTitle=esc(view.title).split('、').map((part,i,arr)=>'<span>'+part+(i<arr.length-1?'、':'')+'</span>').join('');
-    return '<div class="reveal"><div class="cover"><img src="'+heroFor(origin)+'" data-fallback="'+meta.fallback+'" alt="'+esc(meta.label)+'"><div class="cover-copy"><small>'+icon('rail')+'名鉄沿線のおでかけ相談</small><strong>'+coverTitle+'</strong></div></div>'+
+    return '<div class="reveal"><div class="cover">'+picture(heroFor(origin),meta.label)+'<div class="cover-copy"><small>'+icon('rail')+'名鉄沿線のおでかけ相談</small><strong>'+coverTitle+'</strong></div></div>'+
       '<button class="showcase" id="demo-play" data-act="demo" type="button"><i class="play">'+icon('play')+'</i><span><strong>'+(soundPreference===false?'字幕で相談例を再生':'音声付きで相談例を再生')+'</strong><small>'+esc(meta.example)+'</small></span>'+icon('right')+'</button>'+
-      '<div class="film-shortcut"><a href="films/'+origin+'.mp4" target="_blank" rel="noopener">'+icon('play')+'操作例を動画で見る</a></div><div class="welcome-head"><h2>どんなご相談ですか？</h2></div><div class="topic-list">'+Object.keys(themes).map(themeRow).join('')+'</div></div>';
+      '<div class="film-shortcut"><a href="films/'+origin+'.mp4?v=20261201b" target="_blank" rel="noopener">'+icon('play')+'操作例を動画で見る</a></div><div class="welcome-head"><h2>どんなご相談ですか？</h2></div><div class="topic-list">'+Object.keys(themes).map(themeRow).join('')+'</div></div>';
   }
   function facts(view) {
     return view.facts?.length?'<div class="facts">'+view.facts.map(f=>'<span class="fact"><span>'+esc(f.label)+'</span><strong>'+esc(f.value)+'</strong></span>').join('')+'</div>':'';
@@ -166,24 +216,44 @@
   }
   function carousel(view) {
     if(!view.choices?.length)return '';
-    let label={outing:'行き先の候補',airport:'乗り方の候補',commute:'通い方の候補'}[view.scene];
+    const byCount=view.choices.every(item=>/^trips[1-5]$/.test(item.id));
+    if(byCount)return '<div class="choice-header"><h3>研修の往復回数</h3></div><div id="choices" class="count-choices">'+view.choices.map(item=>{
+      const count=Number(item.id.slice(5));
+      return '<button type="button" class="count-choice" data-choice="'+esc(item.id)+'"><strong>'+count+'<small>往復</small></strong><span>片道'+(count*2)+'回</span></button>';
+    }).join('')+'</div>';
+    const label={outing:'行き先の候補',airport:'乗り方の候補',commute:'通い方の候補'}[view.scene];
     return '<div class="choice-header"><h3>'+label+'</h3><div class="carousel-controls"><button type="button" data-shift="-1" aria-label="前の候補">'+icon('left')+'</button><button type="button" data-shift="1" aria-label="次の候補">'+icon('right')+'</button></div></div>'+
       '<div class="choice-strip" id="choices" aria-label="'+label+'">'+view.choices.map(item=>{
         const img=assets(item.image);
-        const picture=img?'<span class="choice-img"><img src="'+img+'" alt="'+esc(item.alt)+'">'+icon('external')+'</span>':isSchoolBus(item)?schoolBusGraphic():'';
-        return '<button type="button" class="choice" data-choice="'+esc(item.id)+'">'+picture+
+        const art=img?'<span class="choice-img">'+picture(img,item.alt)+icon('external')+'</span>':isSchoolBus(item)?schoolBusGraphic():'';
+        return '<button type="button" class="choice" data-choice="'+esc(item.id)+'">'+art+
           '<span class="choice-body"><strong>'+esc(item.title)+'</strong>'+(item.subtitle?'<small>'+esc(item.subtitle)+'</small>':'')+'</span></button>';
       }).join('')+'</div>';
   }
-  function ticketPart(view) {
+  function productTitle(name) {
+    const parts=String(name).match(/^(.*?)(（[^（）]+）|\s+片道QRきっぷ)$/);
+    return parts?esc(parts[1])+'<span class="product-suffix">'+esc(parts[2])+'</span>':esc(name);
+  }
+  function ticketPart(view,{purchase=false}={}) {
     const t=view.ticket;
     if(!t || !external(t.url))return '';
-    return '<section class="ticket"><div class="ticket-title">'+icon('ticket')+'<strong>'+esc(t.name)+'</strong><b>'+esc(t.price)+'</b></div>'+
-      (t.condition?'<p>'+esc(t.condition)+'</p>':'')+'<a target="_blank" rel="noopener noreferrer" href="'+external(t.url)+'">CentXできっぷの詳細を見る'+icon('external')+'</a></section>';
+    const lines=purchase && view.rows?.length?'<dl class="purchase-lines">'+view.rows.map(row=>'<div><dt>'+esc(row.label==='この予定なら'?'利用枚数':row.label)+'</dt><dd><strong>'+esc(row.value)+'</strong>'+(row.detail?'<small>'+esc(row.detail)+'</small>':'')+'</dd></div>').join('')+'</dl>':'';
+    const hasSeatRow=view.rows?.some(row=>row.label==='指定席');
+    const extra=lines?(t.condition || '').split('。').filter(phrase=>/中学生以下|までの移動費|除外日/.test(phrase) || (!hasSeatRow && /特別車/.test(phrase))).map(phrase=>phrase+'。').join(''):t.condition;
+    const label=t.deferred?'CentXで乗車後の買い方を見る':purchase?'CentXで購入に進む':'CentX公式で商品を見る';
+    return '<section class="ticket'+(purchase?' purchase-ticket':'')+'"><div class="ticket-kicker">'+icon('ticket')+(purchase?'CentX Webチケット':'この条件で使えるきっぷ')+'</div><div class="ticket-title">'+
+      (purchase?'<h2>'+productTitle(t.name)+'</h2>':'<strong>'+esc(t.name)+'</strong>')+'<b>'+esc(t.price)+'</b></div>'+
+      lines+(!lines && extra?'<p>'+esc(extra)+'</p>':'')+
+      '<a data-product-link target="_blank" rel="noopener noreferrer" href="'+external(t.url)+'">'+label+icon('external')+'</a>'+
+      (lines && extra?'<p class="additional-terms">'+esc(extra)+'</p>':'')+'</section>';
+  }
+  function purchaseResult(view) {
+    return '<div class="view-body purchase-view">'+ticketPart(view,{purchase:true})+facts(view)+links(view)+
+      '<button class="save-cta" data-act="save" type="button">'+icon('bookmark')+'この相談をトークに残す</button>'+responses(view)+'</div>';
   }
   function rows(view) {
     if(!view.rows?.length)return '';
-    return '<dl class="itinerary" data-kind="'+esc(view.kind)+'">'+view.rows.map(row=>'<div class="leg"><dt>'+esc(row.label)+'</dt><dd>'+(assets(row.image)?'<img src="'+assets(row.image)+'" alt="">':'')+'<strong>'+esc(row.value)+'</strong>'+(row.detail?'<small>'+esc(row.detail)+'</small>':'')+'</dd></div>').join('')+'</dl>';
+    return '<dl class="itinerary" data-kind="'+esc(view.kind)+'">'+view.rows.map(row=>'<div class="leg"><dt>'+esc(row.label)+'</dt><dd>'+(assets(row.image)?picture(assets(row.image),''):'')+'<strong>'+esc(row.value)+'</strong>'+(row.detail?'<small>'+esc(row.detail)+'</small>':'')+'</dd></div>').join('')+'</dl>';
   }
   function fareChart(view) {
     const f=view.fare;
@@ -203,14 +273,19 @@
     return '<div class="suggest-block"><p class="suggest-label">続けて相談</p><div class="suggestions">'+actions.map((txt,i)=>'<button type="button" data-suggestion="'+i+'">'+esc(txt)+'</button>').join('')+'</div></div>';
   }
   function result(view) {
+    if(view.kind==='purchase' && view.ticket)return purchaseResult(view);
     const isPlan=view.stage==='plan';
-    const image=assets(view.hero?.src);
+    // Choosing a different stop order in the same town should change the itinerary,
+    // not interrupt it with another landmark photograph.
+    const isInuyama=view.kind==='itinerary' && view.facts?.some(f=>f.label==='行き先' && f.value==='犬山');
+    const hero=isInuyama?{src:'../assets/castle-town.webp',alt:'犬山城下町の本町通り',label:'犬山城下町・本町通り'}:view.hero;
+    const image=assets(hero?.src);
     const type={itinerary:'午後の行程',journey:'空港アクセス',comparison:'乗り方の比較',fare:'運賃比較',school:'通学の手続き',guidance:'乗車案内'}[view.kind] || themes[view.scene].title;
     const change=view.changed && view.stage==='plan'?'<p class="change">'+icon('check')+esc(view.changed)+'</p>':'';
-    const backdrop=isPlan && image && !view.fare?'<figure class="plan-photo"><img src="'+image+'" alt="'+esc(view.hero.alt)+'">'+(view.hero.label?'<figcaption>'+esc(view.hero.label)+'</figcaption>':'')+'</figure>':'';
+    const backdrop=isPlan && image && !view.fare?'<figure class="plan-photo">'+picture(image,hero.alt)+(hero.label?'<figcaption>'+esc(hero.label)+'</figcaption>':'')+'</figure>':'';
     return '<div class="reveal"><div class="result-head"><div class="overline">'+icon(themes[view.scene].mark)+esc(type)+'</div><h2>'+esc(view.title)+'</h2>'+
-      (view.subtitle?'<p>'+esc(view.subtitle)+'</p>':'')+change+'</div>'+facts(view)+backdrop+carousel(view)+
-      (view.fare?fareChart(view):rows(view))+ticketPart(view)+links(view)+
+      (view.subtitle?'<p>'+esc(view.subtitle)+'</p>':'')+change+'</div>'+facts(view)+(view.fare?'':ticketPart(view))+backdrop+carousel(view)+
+      (view.fare?fareChart(view)+ticketPart(view):rows(view))+links(view)+
       (isPlan?'<button class="save-cta" data-act="save" type="button">'+icon('bookmark')+'この相談をトークに残す</button>':'')+responses(view)+'</div>';
   }
   function savedMarkup(item,type) {
@@ -218,23 +293,23 @@
     const img=assets(v.hero?.src);
     const action='<button type="button" data-resume="'+esc(item.id)+'">この相談を続ける'+icon('arrow')+'</button>';
     const product=v.ticket && external(v.ticket.url)?'<a href="'+external(v.ticket.url)+'" target="_blank" rel="noopener noreferrer">'+esc(v.ticket.name)+'　'+esc(v.ticket.price)+icon('external')+'</a>':'';
-    return '<article class="'+type+'">'+(type==='account-card' && img?'<img src="'+img+'" alt="'+esc(v.hero.alt)+'">':'')+'<strong>'+esc(v.title)+'</strong><p>'+esc(v.summary || v.speech)+'</p>'+product+action+'</article>';
+    return '<article class="'+type+'">'+(type==='account-card' && img && v.kind!=='fare'?picture(img,v.hero.alt):'')+'<strong>'+esc(v.title)+'</strong><p>'+esc(v.summary || v.speech)+'</p>'+product+action+'</article>';
   }
   function paintAccount() {
     $('#account-stream').innerHTML=saved.length?saved.slice().reverse().map(s=>savedMarkup(s,'account-card')).join(''):
-      '<article class="account-card"><img src="'+heroFor(origin)+'" data-fallback="'+themes[origin].fallback+'" alt="'+esc(themes[origin].label)+'"><strong>どこへ出かけますか？</strong><p>行き先や乗り方をAIモードで一緒に考えましょう。</p><button type="button" data-act="open">おでかけを相談する'+icon('arrow')+'</button></article>';
+      '<article class="account-card">'+picture(heroFor(origin),themes[origin].label)+'<strong>どこへ出かけますか？</strong><p>行き先や乗り方をAIモードで一緒に考えましょう。</p><button type="button" data-act="open">おでかけを相談する'+icon('arrow')+'</button></article>';
   }
   function showPopup() {
     const wrap=$('#overlay');wrap.hidden=!overlay;
     $('#studio').inert=Boolean(overlay) || shell!=='ai';
     $('#account').inert=Boolean(overlay) || shell==='ai';
-    if(!overlay){wrap.replaceChildren();return;}
+    if(!overlay){if(wrap.childElementCount)wrap.replaceChildren();return;}
     const close='<button class="round" type="button" data-act="close" aria-label="閉じる">'+icon('x')+'</button>';
     const selection=overlay.kind==='preview' && currentView().choices?.find(item=>item.id===overlay.id);
     if(selection){
       const image=assets(selection.image);
       const schoolBus=isSchoolBus(selection);
-      const art=image?'<figure class="preview-photo"><img src="'+image+'" alt="'+esc(selection.alt)+'"></figure>':schoolBus?schoolBusGraphic():'';
+      const art=image?'<figure class="preview-photo">'+picture(image,selection.alt)+'</figure>':schoolBus?schoolBusGraphic():'';
       const title=schoolBus?'<span>らんらんバスで</span><span>'+(selection.id==='childBus'?'小学校へ':'高校へ')+'</span>':esc(selection.title);
       const subtitle=selection.id==='busSchool'?'高校生の運賃・定期券':selection.subtitle;
       wrap.innerHTML='<div role="dialog" aria-modal="true" aria-labelledby="popup-title" class="preview-box'+(image?'':' transit-preview')+'">'+art+'<button type="button" data-act="close" class="round preview-close" aria-label="候補に戻る">'+icon('left')+'</button><div class="preview-content"><span class="overline">'+(schoolBus?'東海市循環バス':'選択する候補')+'</span><h2 id="popup-title">'+title+'</h2><p>'+esc(subtitle)+'</p><button type="button" class="primary" data-act="confirm-choice" data-id="'+esc(selection.id)+'">この候補で相談する'+icon('arrow')+'</button></div></div>';
@@ -246,53 +321,92 @@
         title=latest.speaker==='assistant'?'AIの回答':'相談の字幕';
         body='<p class="full-caption">'+esc(latest.text)+'</p>';
       }else if(overlay.kind==='about'){
-        title='このデモについて';body='<p>名鉄沿線へのおでかけ、空港への移動、通勤・通学を題材にした提案用の体験です。用意した相談の例と商品情報をもとに、入力した希望に合わせて画面が変わります。</p><p>トークへの保存先はこのブラウザのタブです。運賃・商品は2026年11月26日時点の例です。購入条件と運行情報は各公式ページでご確認ください。</p><p>音声入力や読み上げの対応状況は端末により異なります。音声入力を選ぶと、ブラウザの音声認識サービスが音声を処理することがあります。</p><p><a href="../credits.html" target="_blank" rel="noopener">写真のクレジット</a>　<a href="studio-credits.html" target="_blank" rel="noopener">写真・映像・音声のクレジット</a></p>';
+        title='このデモについて';body='<p>名鉄沿線へのおでかけ、空港への移動、通勤・通学を題材にした提案用の体験です。用意した相談の例と商品情報をもとに、入力した希望に合わせて画面が変わります。</p><p>トークへの保存先はこのブラウザのタブです。運賃・商品は2026年11月26日時点の例です。動画でご案内する3商品は、12月1日にCentXの販売ページで確認しました。購入条件と運行情報は各公式ページでご確認ください。</p><p>音声入力や読み上げの対応状況は端末により異なります。音声入力を選ぶと、ブラウザの音声認識サービスが音声を処理することがあります。</p><p><a href="../credits.html" target="_blank" rel="noopener">写真のクレジット</a>　<a href="studio-credits.html" target="_blank" rel="noopener">写真・映像・音声のクレジット</a></p>';
       }else{
         title='保存した相談';body=saved.length?saved.slice().reverse().map(s=>savedMarkup(s,'saved-row')).join(''):'<p>行程やきっぷが表示されたら、「この相談をトークに残す」で保存できます。</p>';
       }
       wrap.innerHTML='<section class="popup" role="dialog" aria-modal="true" aria-labelledby="popup-title"><div class="popup-head"><h2 id="popup-title">'+title+'</h2>'+close+'</div>'+body+'</section>';
     }
   }
-  function render({resetScroll=true}={}) {
-    const v=currentView();
+  const sectionMarkup=new WeakMap();
+  function renderSections(workspace,markup,keepLayout) {
+    const template=document.createElement('template');
+    template.innerHTML=markup;
+    const next=template.content.firstElementChild;
+    const oldBody=workspace.firstElementChild;
+    if(!keepLayout || !oldBody){
+      next.classList.remove('reveal');
+      for(const part of next.children)sectionMarkup.set(part,part.outerHTML);
+      workspace.replaceChildren(next);
+      return;
+    }
+    const existing=new Map([...oldBody.children].map(part=>[part.classList[0],part]));
+    let position=oldBody.firstElementChild;
+    for(const candidate of [...next.children]){
+      const key=candidate.classList[0],html=candidate.outerHTML,old=existing.get(key);
+      existing.delete(key);
+      const part=old && sectionMarkup.get(old)===html?old:candidate;
+      if(part===candidate)sectionMarkup.set(part,html);
+      if(part!==position)oldBody.insertBefore(part,position);
+      if(old && old!==part){
+        if(old===position)position=old.nextElementSibling;
+        old.remove();
+      }
+      position=part.nextElementSibling;
+    }
+    for(const unused of existing.values())unused.remove();
+  }
+  function render({resetScroll=null}={}) {
+    const v=currentView(),scroll=$('#scroll'),top=scroll.scrollTop;
+    const scope=v.kind==='itinerary'?v.facts?.find(f=>f.label==='行き先')?.value || '':v.kind==='journey'?state.route.split('/')[1] || '':'';
+    const layout=[v.scene,v.stage,v.kind || '',scope,shell].join('/');
+    const keepLayout=layout===lastLayout;
+    const animate=keepLayout && v.stage==='plan' && Boolean(Element.prototype.animate) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const previousStops=animate?new Map([...$('#workspace').querySelectorAll('.itinerary .leg')].map(row=>[row.querySelector('dd strong').textContent,row.getBoundingClientRect().top])):null;
+    const previousBars=animate?[...$('#workspace').querySelectorAll('.fare-bar>span>i')].map(bar=>bar.style.width):[];
+    const activeStepper=document.activeElement?.closest('.trip-stepper button')?.getAttribute('aria-label');
     paintBackdrop();
     $('#studio').hidden=shell!=='ai';
     $('#account').hidden=shell==='ai';
-    const layout=[v.scene,v.stage,v.kind || '',shell].join('/');
-    const workspace=$('#workspace');
-    const rowsBefore=new Map([...workspace.querySelectorAll('.leg')].map(row=>[row.querySelector('dd strong').textContent,row.getBoundingClientRect().top]));
-    const pricesBefore=[...workspace.querySelectorAll('.fare-bar strong')].map(node=>node.textContent);
-    workspace.innerHTML=v.stage==='welcome'?home(v):result(v);
-    if(layout===lastLayout && v.stage==='plan'){
-      workspace.firstElementChild.classList.remove('reveal');
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-        workspace.querySelectorAll('.leg').forEach(row=>{
-          const before=rowsBefore.get(row.querySelector('dd strong').textContent);
-          if(before===undefined)row.animate([{backgroundColor:'#e5e2ff',opacity:.5},{backgroundColor:'transparent',opacity:1}],{duration:680});
-          else{
-            const dy=before-row.getBoundingClientRect().top;
-            if(Math.abs(dy)>2 && Math.abs(dy)<180)row.animate([{transform:'translateY('+dy+'px)'},{transform:'none'}],{duration:360,easing:'ease-out'});
-          }
-        });
-        workspace.querySelectorAll('.fare-bar strong').forEach((price,i)=>{
-          if(pricesBefore[i] && pricesBefore[i]!==price.textContent)price.animate([{color:'#7567cd',transform:'translateY(4px)'},{color:'inherit',transform:'none'}],{duration:410});
-        });
-      }
-    }
+    renderSections($('#workspace'),v.stage==='welcome'?home(v):result(v),keepLayout);
     lastLayout=layout;
-    if(resetScroll)$('#scroll').scrollTop=0;
+    if(resetScroll===true || (!keepLayout && resetScroll!==false))scroll.scrollTop=0;
+    else scroll.scrollTop=top;
+    if(animate){
+      $('#workspace').querySelectorAll('.itinerary .leg').forEach(row=>{
+        const previous=previousStops.get(row.querySelector('dd strong').textContent);
+        const shift=previous-row.getBoundingClientRect().top;
+        if(Math.abs(shift)>3 && Math.abs(shift)<150)row.animate([{transform:'translateY('+shift+'px)'},{transform:'none'}],{duration:270,easing:'ease-out'});
+      });
+      $('#workspace').querySelectorAll('.fare-bar>span>i').forEach((bar,i)=>{
+        if(previousBars[i] && previousBars[i]!==bar.style.width)bar.animate([{width:previousBars[i]},{width:bar.style.width}],{duration:320,easing:'ease-out'});
+      });
+    }
+    if(activeStepper && document.activeElement===document.body){
+      const next=[...$('#workspace').querySelectorAll('.trip-stepper button')].find(button=>button.getAttribute('aria-label')===activeStepper && !button.disabled);
+      focus(next);
+    }
     if(shell==='account')paintAccount();
     showPopup();
+    showPhotos($('#device'));
     $('#stage').dataset.view=v.stage;
+    $('#stage').dataset.kind=v.kind || '';
     replaceGiven('render',{scene:v.scene,view:v,automatic:playing});
   }
-  function popLayer(kind,id=null,{automatic=false}={}) {
+  async function popLayer(kind,id=null,{automatic=false}={}) {
     if(!automatic)cancelTasks();
+    const job=epoch;
+    if(kind==='preview'){
+      const item=currentView().choices?.find(choice=>choice.id===id);
+      if(!item)return;
+      if(assets(item.image))await Promise.race([decodePhoto(item.image),delay(1800)]);
+      if(job!==epoch)return;
+    }
     closeText();
     previousFocus=document.activeElement;
     const had=Boolean(overlay);
     overlay={kind,id,automatic};
-    showPopup();
+    showPopup();showPhotos($('#overlay'));
     if(!automatic)remember(had);
     focus($('#overlay [data-act="close"]'));
   }
@@ -305,13 +419,21 @@
     else {remember(true);focus(previousFocus);}
   }
   function closeText() {$('#type-form').hidden=true;$('#keyboard').setAttribute('aria-expanded','false');}
-  function startTheme(key,{run=false}={}) {
+  async function startTheme(key,{run=false}={}) {
     if(!validTheme(key))return;
     const had=Boolean(overlay);
-    cancelTasks();closeText();overlay=null;
+    cancelTasks();
+    const job=epoch;
+    if(!run && key!==origin)await Promise.race([decodePhoto(heroFor(key)),delay(1800)]);
+    if(job!==epoch)return;
+    closeText();overlay=null;
     origin=key;state=advisor.create(key);savedId='';shell='ai';latest={speaker:'',text:''};
+    if(run){
+      caption('','',false);
+      perform(advisor.examples(key)[0],{instant:true});
+      return;
+    }
     render();caption('','',false);remember(had);
-    if(run)perform(advisor.examples(key)[0]);
   }
   function savePlan() {
     const v=currentView();if(v.stage!=='plan')return;
@@ -338,16 +460,19 @@
   function showType() {
     cancelTasks();$('#type-form').hidden=false;$('#keyboard').setAttribute('aria-expanded','true');focus($('#request'));
   }
-  async function perform(action,{automatic=false,job=null}={}) {
+  async function perform(action,{automatic=false,job=null,instant=false}={}) {
     if(!action)return false;
     const active=automatic?job:(cancelTasks(),epoch);
     const chosen=action.type==='choose' && currentView().choices?.find(c=>c.id===action.id);
     const text=(automatic && sound && voice?.exampleCaption?.(sampleScene,sampleIndex,'user')) || action.text || chosen?.title || '';
     const replace=Boolean(overlay) && !overlay.automatic;
-    overlay=null;showPopup();closeText();pending=true;
+    // Keep the selected photograph in place until its plan can replace it.
+    const confirm=$('#overlay [data-act="confirm-choice"]');
+    if(confirm)confirm.disabled=true;
+    closeText();
     status(automatic?'example':'thinking');caption('user',text);
     if(automatic)await playExampleLine('user',text,active,Math.min(1900,880+text.length*35));
-    else await delay(280);
+    else if(!instant)await delay(250);
     if(active!==epoch)return false;
     status('thinking');
     if(automatic)await delay(380);
@@ -355,6 +480,7 @@
     const previous=state.scene;
     state=advisor.apply(state,action);
     if(previous!==state.scene && !state.carry)origin=state.scene;
+    overlay=null;
     const view=currentView();render();
     const spoken=(automatic && sound && voice?.exampleCaption?.(sampleScene,sampleIndex,'assistant')) || view.speech;
     status('speaking');caption('assistant',spoken);remember(replace || automatic);
@@ -362,7 +488,7 @@
     if(automatic)await playExampleLine('assistant',spoken,active,ms);
     else await sayOutLoud(view.speech,active,ms);
     if(active!==epoch)return false;
-    pending=false;status('idle');return true;
+    status('idle');return true;
   }
   async function startDemo() {
     cancelTasks();closeText();overlay=null;state=advisor.create(origin);shell='ai';savedId='';
@@ -380,11 +506,12 @@
       $('#demo-count').textContent=(i+1)+' / '+steps.length;
       if(action.type==='choose'){
         const card=[...document.querySelectorAll('[data-choice]')].find(n=>n.dataset.choice===action.id);
-        card?.scrollIntoView({block:'nearest',inline:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-        await delay(420);
-        if(job!==epoch)return;
-        popLayer('preview',action.id,{automatic:true});await delay(1250);
-        if(job!==epoch)return;
+        const list=$('#choices');
+        if(card && list){
+          const offset=card.getBoundingClientRect().left-list.getBoundingClientRect().left;
+          if(list.scrollWidth>list.clientWidth)list.scrollTo({left:list.scrollLeft+offset-17,behavior:'instant'});
+          card.classList.add('selected-example');
+        }
       }
       if(!(await perform(action,{automatic:true,job})))return;
       await delay(380);
@@ -392,7 +519,7 @@
     if(job!==epoch)return;
     playing=false;$('#playback').hidden=true;status('idle');
     $('#live').textContent='相談例の再生が終わりました。このまま条件を変更したり相談をトークに残したりできます。';
-    const target=$('[data-act="save"]');if(target)target.classList.add('finished');
+    if(currentView().kind==='purchase')$('#live').textContent='相談例の再生が終わりました。CentXの公式サイトで商品を確認できます。';
   }
   function listen() {
     if($('#dock').dataset.state==='listening'){cancelTasks();return;}
@@ -407,16 +534,17 @@
       onError:message=>{if(job!==epoch)return;showType();caption('notice',message);}
     });
   }
-  document.addEventListener('error',event=>{
-    const node=event.target;if(node.tagName==='IMG' && node.dataset.fallback){const src=node.dataset.fallback;delete node.dataset.fallback;node.src=src;}
-  },true);
   document.addEventListener('click',async event=>{
     const b=event.target.closest('button');
     if(!b){if(event.target===$('#overlay'))closeLayer();return;}
     if(b.disabled)return;
     if(b.dataset.theme){startTheme(b.dataset.theme);return;}
     if(b.dataset.topic){startTheme(b.dataset.topic,{run:true});return;}
-    if(b.dataset.choice){popLayer('preview',b.dataset.choice);return;}
+    if(b.dataset.choice){
+      if(/^trips[1-5]$/.test(b.dataset.choice))perform({type:'choose',id:b.dataset.choice},{instant:true});
+      else popLayer('preview',b.dataset.choice);
+      return;
+    }
     if(b.dataset.resume){resume(b.dataset.resume);return;}
     if(b.dataset.suggestion!==undefined){const s=currentView().suggestions[Number(b.dataset.suggestion)];if(s)perform({type:'say',text:s});return;}
     if(b.dataset.trips){perform({type:'say',text:'研修を'+b.dataset.trips+'往復に変更'});return;}
@@ -462,5 +590,5 @@
     }
   });
   window.addEventListener('pagehide',cancelTasks);
-  restore(history.state);if(overlay?.automatic)overlay=null;remember(true);setSound();status('idle');render();caption(latest?.speaker || '',latest?.text || '',false);$('#studio').classList.add('entering');
+  restore(history.state);remember(true);setSound();status('idle');render();caption(latest?.speaker || '',latest?.text || '',false);
 })();

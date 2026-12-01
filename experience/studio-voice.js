@@ -13,7 +13,7 @@
   let activeClip = null;
   const buffers = new Map();
   const allowedScenes = new Set(['outing', 'airport', 'commute']);
-  const audioUrl = file => new URL('media/' + file, document.baseURI).href;
+  const audioUrl = file => new URL('media/' + file + '?v=20261201b', document.baseURI).href;
 
   function getIndex() {
     if (!indexRequest) {
