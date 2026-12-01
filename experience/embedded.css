@@ -1,0 +1,18 @@
+/* The host supplies the single account bar and the return-to-talk action. */
+body.in-conversation {display:block;height:100%;min-height:0}
+html,body,#main {height:100%;min-height:0}
+.masthead {display:none}
+.in-conversation #main {height:100%}
+.workspace-head:has(.history-control[hidden]) {display:none}
+.workspace-head {min-height:27px;width:100%;justify-content:flex-end;border-bottom:0;padding:0 11px}
+.workspace-head .breadcrumbs {display:none}
+.history-control {font-size:10px;min-height:28px}
+.workbench {display:flex;flex-direction:column}
+.stream {flex:1;min-height:0;scrollbar-gutter:auto}
+.composer-band {flex:none}
+.session-body {padding-top:12px}
+.composer .input-shell input {font-size:16px}
+@media (max-width:640px) {
+  .composer-band {padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  .session-body {padding-top:9px}
+}

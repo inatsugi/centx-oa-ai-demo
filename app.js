@@ -91,7 +91,7 @@ function inputForm(example,isHome=false) {
   return `<form id="input-form" class="composer ${isHome?'home-composer':''}" autocomplete="off"><label class="sr-only" for="trip-input">相談したいことを入力</label><div class="compose-controls">${isHome?voiceControls(true):''}<div class="input-shell"><input id="trip-input" name="request" type="text" maxlength="90" enterkeyhint="send" autocomplete="off" placeholder="${escapeHtml(isHome?'希望を文字で入力':'例　'+example)}">${isHome?'':voiceControls()}<button class="send" type="submit" aria-label="送信">${icon('send',21)}</button></div></div><span data-voice-status role="status"></span><p hidden id="input-status" class="input-error" role="status"></p></form>`;
 }
 function home(){
-  return `<div class="home"><div class="home-poster"><img src="assets/rail-journey.webp" alt="川を渡る赤い電車と、山並みに囲まれた名鉄沿線を描いた旅のイラスト" fetchpriority="high"></div><div class="home-content"><div class="home-heading"><p class="home-location"><i aria-hidden="true"></i>名古屋・名鉄沿線</p><h1>今日は、<br class="desktop-br">どちらへ？</h1><p class="home-intro">行き先も、乗り方も。<br class="desktop-br">旅の希望を聞かせてください。</p></div><div class="home-actions">${inputForm('',true)}<p class="prompt-label">相談の例</p><div class="entry-list" aria-label="相談の例">${promptRows()}</div></div></div><footer class="home-footer"><span>LINE公式アカウント AIモード 体験デモ</span><a href="credits.html">写真のクレジット</a></footer></div>`;
+  return `<div class="home"><div class="home-poster"><img src="assets/rail-journey.webp" alt="川を渡る赤い電車と、山並みに囲まれた名鉄沿線を描いた旅のイラスト" fetchpriority="high"></div><div class="home-content"><div class="home-heading"><p class="home-location"><i aria-hidden="true"></i>名古屋・名鉄沿線</p><h1>今日は、<br class="desktop-br">どちらへ？</h1><p class="home-intro">行き先も、乗り方も。<br class="desktop-br">旅の希望を聞かせてください。</p><a class="experience-entry" href="experience/">公式アカウントのトークから体験する<span aria-hidden="true"> →</span></a></div><div class="home-actions">${inputForm('',true)}<p class="prompt-label">相談の例</p><div class="entry-list" aria-label="相談の例">${promptRows()}</div></div></div><footer class="home-footer"><span>LINE公式アカウント AIモード 体験デモ</span><a href="credits.html">写真のクレジット</a></footer></div>`;
 }
 function chooseRows(rows){
   return `<div class="choices choice-list">${rows.map(([route,label,detail,symbol])=>nav(route,`${symbol?`<span class="list-icon">${icon(symbol)}</span>`:''}<span><b>${label}</b><small>${detail}</small></span>${icon('chevron',16)}`,'tile')).join('')}</div>`;
@@ -150,20 +150,21 @@ function outingView(key){
 const arrivalLabels={sakae:'伏見・栄からバス',nagoya:'名鉄名古屋から電車',kanayama:'金山から電車'};
 function airportView(key,modifier){
   if(key==='seat-options')return airportSeatOptions();
+  if(modifier==='seat'&&['nagoya','kanayama'].includes(key))return airportReadyView(key,{...currentRecord().context,seatClass:'reserved'});
   if(modifier==='ready'&&['nagoya','kanayama'].includes(key))return airportReadyView(key,currentRecord().context);
   const isExample=!key;
   if(isExample)key='sakae';
   if(!Object.hasOwn(transport,key)){
     return question('どこから空港へ向かいますか？','出発地に合う電車やバス、乗車前に確かめたいことをご案内します。',`<div class="airport-choices">${chooseRows([['airport/sakae','伏見・栄のホテルから','荷物を持って、乗り換えずに','bus'],['airport/nagoya','名古屋駅から','名鉄電車で空港へ','train'],['airport/kanayama','金山駅から','名鉄電車で空港へ','train']])}<figure>${photo('airport')}<figcaption>中部国際空港（セントレア）</figcaption></figure></div>`);
   }
-  const p=transport[key],bus=key==='sakae',seat=!bus&&modifier==='seat';
+  const p=transport[key],bus=key==='sakae';
   const alternativesFrom=Object.entries(transport).filter(([id])=>id!==key).map(([id,x])=>nav('airport/'+id,x.tab));
-  if(!bus)alternativesFrom.push(nav('airport/'+key+(seat?'':'/seat'),seat?'普通車に戻す':'座席を指定したい'));
+  if(!bus)alternativesFrom.push(nav('airport/'+key+'/seat','座席を指定したい'));
   const plan=currentRecord().plan;
   const onward=plan?.combined
     ?nav(plan.outing || 'outing',`今日の午後の相談へ ${icon('arrow',18)}`,'onward','data-handoff="airport"')
     :nav('outing',`<span>帰りは分かった。<b>今日、半日ならどこへ？</b></span>${icon('arrow',19)}`,'onward','data-handoff="airport"');
-  return `<article class="rec airport-result">${isExample?'<div class="case-line">栄・伏見から出発する場合</div>':''}<h1>${bus?'栄から空港へ、バスで直通。':(key==='nagoya'?'名鉄名古屋':'金山')+'から、電車で空港へ。'}</h1><p class="reason">${bus?'荷物が多いときも、乗り換えずにセントレアまで行けます。':seat?'座席を指定する場合は、乗車券に加えて特別車両券（ミューチケット）を用意します。':'中部国際空港駅まで、この区間の片道QRきっぷが使えます。'}</p><div class="route-board"><div class="route-mode">${icon(bus?'bus':'train',18)}${bus?'名鉄空港バス':'名鉄電車'}</div><div class="route-content"><div class="route-stations"><div class="station"><span>出発</span><b>${p.from}</b></div><i class="route-line"></i><div class="station"><span>到着</span><b>${p.to}</b></div></div><div class="route-price"><span>大人・片道</span>${money(p.price)}</div></div></div><div class="boarding"><div><h2>乗る前に</h2><p>${p.condition}${seat?' 対象列車・空席は公式案内で確認できます。':''}</p></div><div class="flight-links">${external(p.guide,p.guideText)}${external(ticketBase+p.id,'CentXで片道券を見る',true)}</div></div></article>${alternatives('出発地・座席を変える',alternativesFrom)}${onward}`;
+  return `<article class="rec airport-result">${isExample?'<div class="case-line">栄・伏見から出発する場合</div>':''}<h1>${bus?'栄から空港へ、バスで直通。':(key==='nagoya'?'名鉄名古屋':'金山')+'から、電車で空港へ。'}</h1><p class="reason">${bus?'荷物が多いときも、乗り換えずにセントレアまで行けます。':'中部国際空港駅まで、この区間の片道QRきっぷが使えます。'}</p><div class="route-board"><div class="route-mode">${icon(bus?'bus':'train',18)}${bus?'名鉄空港バス':'名鉄電車'}</div><div class="route-content"><div class="route-stations"><div class="station"><span>出発</span><b>${p.from}</b></div><i class="route-line"></i><div class="station"><span>到着</span><b>${p.to}</b></div></div><div class="route-price"><span>大人・片道</span>${money(p.price)}</div></div></div><div class="boarding"><div><h2>乗る前に</h2><p>${p.condition}</p></div><div class="flight-links">${external(p.guide,p.guideText)}${external(ticketBase+p.id,'CentXで片道券を見る',true)}</div></div></article>${alternatives('出発地・座席を変える',alternativesFrom)}${onward}`;
 }
 function workView(detail){
   const valid=/^[1-5]$/.test(detail);
@@ -240,6 +241,7 @@ function summaryFor(route){
   if(!key)return {outing:'犬山の城下町で昼食をとり、午後は犬山城へ向かう半日案です。',airport:'栄・伏見からはセントレアまで直通の空港バスで移動できます。',commute:'名鉄一宮から名鉄名古屋へ4往復する例は、10枚セットが400円安くなります。'}[scene]||'相談内容を確認します。';
   if(key==='inuyama-plan')return '希望に合わせて、犬山を訪れる行程を組みました。';
   if(key==='seat-options')return '空港バスは先着順。名鉄名古屋からの特別車なら事前に列車と座席を指定できます。';
+  if(detail==='seat'&&Object.hasOwn(transport,key))return transport[key].from+'から空港駅へ、乗車券'+yen(transport[key].price)+'と特別車両券450円で、大人片道合計'+yen(transport[key].price+450)+'です。';
   if(detail==='ready')return '空港駅まで乗るためのきっぷを、出発前のリストで確認できます。';
   if(scene==='airport')return transport[key]?(arrivalLabels[key]+'で空港へ。大人片道'+yen(transport[key].price)+'です。'):scenes.airport.question;
   if(scene==='outing')return places[key]?.title || (key==='tower'?'展望台だけのご案内です。':key==='sakae-plan'?'栄での過ごし方を選べます。':scenes.outing.question);
@@ -366,7 +368,7 @@ function animateChange(before,after){
     document.querySelector('.route-price .money')?.animate([{opacity:.1,transform:'translateY(6px)'},{opacity:1,transform:'translateY(0)'}],{duration:360});
   }
 }
-function navigate(route,{said='',handoff=false,resolution=null,planEdit=false}={}){
+function navigate(route,{said='',handoff=false,resolution=null,planEdit=false,replaceHistory=false}={}){
   const before=routeNow(),prior=currentRecord(),[scene,key,detail]=parts(route);
   if(!route){
     if(route!==before)history.pushState({},'',location.pathname+location.search);
@@ -429,7 +431,7 @@ function navigate(route,{said='',handoff=false,resolution=null,planEdit=false}={
   }
   const id=Date.now().toString(36)+'-'+(++serial);
   travelMemory.set(id,next);
-  history.pushState({consultation:id},'','#'+cardAddress(route,next.context));
+  history[replaceHistory?'replaceState':'pushState']({consultation:id},'','#'+cardAddress(route,next.context));
   render(true);
   animateChange(before,route);
 }
@@ -483,12 +485,12 @@ function classify(value){
   return null;
 }
 
-function submitWords(value){
+function submitWords(value,replaceHistory=false){
   const record=currentRecord(),route=routeNow();
   const resolved=window.CentxConversation?.resolve({text:value,route,context:{...exampleContext(route),...record.context}});
   const target=resolved?.route || classify(value) || (!route?knownRoutes.get(normalizeUtterance(value)):null) || (sceneNow()+'/confirm');
   const handoff=sceneNow()==='airport'&&parts(target)[0]==='outing';
-  navigate(target,{said:value,handoff,resolution:resolved});
+  navigate(target,{said:value,handoff,resolution:resolved,replaceHistory});
 }
 function handleInput(event){
   if(event.target.id!=='input-form')return;

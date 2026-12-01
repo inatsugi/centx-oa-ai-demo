@@ -149,7 +149,7 @@ function cardQuickReply(route,context){
   }
   if(scene==='airport'){
     if(key==='seat-options')return departurePrep;
-    if(detail==='ready')return context.seatClass==='general'?'やっぱり座席を指定したい':'やっぱり一般車にする';
+    if(detail==='seat' || detail==='ready')return context.seatClass==='general'?'やっぱり座席を指定したい':'やっぱり一般車にする';
     if(!key||key==='sakae')return seatComparison;
   }
   if(route==='commute/school/train'){

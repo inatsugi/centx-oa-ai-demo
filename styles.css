@@ -428,3 +428,15 @@ dialog a {font-size:13px;text-underline-offset:3px}
 }
 .schedule-stop {flex-wrap:wrap}
 .schedule-stop span {border-left:1px solid #baccbf;padding-left:12px;color:var(--muted);font-size:13px}
+
+.home-heading .experience-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: .55em;
+  min-height: 44px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
